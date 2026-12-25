@@ -1,0 +1,140 @@
+diff --git a/Engine/Source/Base/Status.cpp b/Engine/Source/Base/Status.cpp
+index 64b84f4..c08651e 100644
+--- a/Engine/Source/Base/Status.cpp
++++ b/Engine/Source/Base/Status.cpp
+@@ -2,6 +2,7 @@
+ #include <cstdint>
+ #include <cstring>
+ #include "Engine/Source/Base/Status.h"
++#include "HoT/AddonLab/AddonLab.h"
+ #include "Engine/Source/Storm/H/storm.h"
+ 
+ // STATIC: 0x00AC0CE4
+@@ -187,6 +188,8 @@ void CStatus::Add(STATUS_TYPE severity, const char* format, ...) {
+         return;
+     }
+ 
++    HoT::AddonLab::NotifyStatus(severity, buffer);
++
+     STATUSENTRY* entry = this->m_statusList.NewNode(TSLIST_LINK_BEFORE, 0, 0);
+     entry->m_text = SStrDupA(buffer, __FILE__, __LINE__);
+     entry->m_severity = severity;
+diff --git a/Engine/Source/FrameScript/FrameScript.cpp b/Engine/Source/FrameScript/FrameScript.cpp
+index d9d2260..5e87408 100644
+--- a/Engine/Source/FrameScript/FrameScript.cpp
++++ b/Engine/Source/FrameScript/FrameScript.cpp
+@@ -6,6 +6,7 @@
+ #include <unordered_map>
+ #include "Engine/Source/FrameScript/FrameScript.h"
+ #include "Engine/Source/FrameScript/FrameScript_Object.h"
++#include "HoT/AddonLab/AddonLab.h"
+ #include "Engine/Source/Base/Status.h"
+ #include "Engine/Source/BlizzardCore/SFile2-Core.h"
+ #include "Engine/Source/Os/TimeManager.h"
+@@ -1126,6 +1127,7 @@ static int32_t FrameScript_HandleError(lua_State* L) {
+     }
+ 
+     const char* message = lua_tostring(L, -1);
++    HoT::AddonLab::NotifyLuaError(message ? message : "UNKNOWN ERROR");
+     const char* marker = SStrStr(message, "*:");
+     const char* object = FrameScript_GetCurrentObject(L, 1);
+ 
+diff --git a/Engine/Source/Scrn/Layer.cpp b/Engine/Source/Scrn/Layer.cpp
+index 0715ae2..6148a92 100644
+--- a/Engine/Source/Scrn/Layer.cpp
++++ b/Engine/Source/Scrn/Layer.cpp
+@@ -34,6 +34,7 @@ static float s_elapsedSec;
+ 
+ // STATIC: 0x00B49A14
+ static void (*s_screenshotCallback)(int32_t success);
++static char s_screenshotPath[260];
+ 
+ // STATIC: 0x00B49A18
+ static int32_t s_noPresent;
+@@ -77,6 +78,17 @@ void ScrnLayerSetFlags(HLAYER layer, uint32_t flags) {
+ // VERIFY: 2c71a8fb auto
+ // OFFSET: 0x004A8550
+ void ScrnScreenshot(void (*callback)(int32_t success)) {
++    s_screenshotPath[0] = 0;
++    s_screenshotCallback = callback;
++}
++
++void ScrnScreenshotTo(const char* path, void (*callback)(int32_t success)) {
++    if (path && *path) {
++        SStrCopy(s_screenshotPath, path, sizeof(s_screenshotPath));
++    } else {
++        s_screenshotPath[0] = 0;
++    }
++
+     s_screenshotCallback = callback;
+ }
+ 
+@@ -92,11 +104,16 @@ static int32_t CaptureScreen() {
+     if (pixels) {
+         OsCreateDirectory("Screenshots", 0);
+ 
+-        char timeStamp[260];
+-        OsGetTimeStamp(timeStamp, sizeof(timeStamp));
+-
+         char fileName[260];
+-        SStrPrintf(fileName, sizeof(fileName), "%s\\WoWScrnShot_%s.png", "Screenshots", timeStamp);
++
++        if (s_screenshotPath[0]) {
++            SStrCopy(fileName, s_screenshotPath, sizeof(fileName));
++            s_screenshotPath[0] = 0;
++        } else {
++            char timeStamp[260];
++            OsGetTimeStamp(timeStamp, sizeof(timeStamp));
++            SStrPrintf(fileName, sizeof(fileName), "%s\\WoWScrnShot_%s.png", "Screenshots", timeStamp);
++        }
+ 
+         WaitScreenshotWriter();
+ 
+diff --git a/Engine/Source/Scrn/Scrn.h b/Engine/Source/Scrn/Scrn.h
+index 92a25c6..9516c9c 100644
+--- a/Engine/Source/Scrn/Scrn.h
++++ b/Engine/Source/Scrn/Scrn.h
+@@ -19,5 +19,6 @@ void ScrnInitialize(int32_t param);
+ void ScrnSetStockFont(SCRNSTOCK stockID, const char* fontTexturePath);
+ 
+ void ScrnScreenshot(void (*callback)(int32_t success));
++void ScrnScreenshotTo(const char* path, void (*callback)(int32_t success));
+ 
+ #endif
+diff --git a/WoW/Source/Client.cpp b/WoW/Source/Client.cpp
+index 22b44f6..e3b9987 100644
+--- a/WoW/Source/Client.cpp
++++ b/WoW/Source/Client.cpp
+@@ -46,6 +46,7 @@
+ #include "Engine/Source/Storm/Source/MD5.h"
+ #include "Engine/Source/Tempest/CRandom.h"
+ #include "HoT/HoT.h"
++#include "HoT/AddonLab/AddonLab.h"
+ #include "Controller/Controller.h"
+ #include "HoT/Streaming/BackgroundDownloader.h"
+ #include "WoW/Common/ComponentCore/CharacterComponent.h"
+@@ -1018,6 +1019,16 @@ static void InitializeClient() {
+     InputControlInitialize();
+     // Controller: open SDL gamepads once the input control exists.
+     Controller::Initialize();
++
++    if (HoT::AddonLab::Enabled()) {
++        // Offline add-on test lab: skip the glue screens and boot straight into the game UI.
++        SpellVisualsInitialize();
++        EventRegister(EVENT_ID_POLL, PollNet);
++        HoT::OnInitializeClient();
++        HoT::AddonLab::Start();
++        return;
++    }
++
+     CGlueMgr::Initialize();
+ 
+     if (GetConsoleMessage()) {
+@@ -1658,6 +1669,7 @@ void ForEveryRunOnceWTF::Execute(int32_t (*callback)(const char*)) {
+ // OFFSET: 0x004067F0
+ bool InitializeGlobal() {
+     SCmdRegisterArgList(s_wowArgList, sizeof(s_wowArgList) / sizeof(s_wowArgList[0]));
++    HoT::AddonLab::RegisterArgs();
+     CmdLineProcess();
+     Blizzard::Time::GetElapsedSinceStart(true);
+ 

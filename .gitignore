@@ -1,0 +1,9 @@
+# Generated run output
+lab/
+
+# Python
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store

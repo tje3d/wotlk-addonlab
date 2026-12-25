@@ -1,0 +1,7 @@
+## Interface: 30300
+## Title: AddonLab Test Addon
+## Notes: Small add-on used to verify the offline add-on test lab
+## Author: AddonLab
+## Version: 1.0.0
+## SavedVariables: TestAddonDB
+TestAddon.lua
