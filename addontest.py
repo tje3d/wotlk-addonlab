@@ -17,7 +17,7 @@ Examples:
   LUA
 
 Path resolution:
-  client  --client PATH > ADDONTEST_CLIENT > candidates under WOWDECOMP_DIR / ./wowdecomp / ../wowdecomp
+  client  --client PATH > ADDONTEST_CLIENT > candidates under WOWDECOMP_DIR / ./wowdecomp / ../wowdecomp (source is vendored in ./wowdecomp)
   data    --data DIR    > WOW_DATA_DIR      > ./data / ./Wotlk/data / ../Wotlk/data / ~/Desktop/Wotlk/data / ~/Wotlk/data
 """
 

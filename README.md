@@ -105,7 +105,7 @@ Full internals: [`docs/HOW_IT_WORKS.md`](docs/HOW_IT_WORKS.md).
 
 - **macOS arm64** (tested on Apple Silicon). The engine patch is portable C++ and `wowdecomp` also builds for Linux/Windows, but the runner has only been tested on macOS.
 - **Python 3.10+** (standard library only).
-- A **patched, built wowdecomp client** — one-time setup, see [Quick start](#quick-start) / [`docs/BUILD.md`](docs/BUILD.md).
+- The **wowdecomp source is vendored** in [`wowdecomp/`](wowdecomp) with the AddonLab integration already applied — build it once, see [Quick start](#quick-start) / [`docs/BUILD.md`](docs/BUILD.md).
 - A **World of Warcraft 3.3.5a `Data/` folder** (not included in this repo).
 - Building the client needs: Xcode Command Line Tools, CMake, Homebrew `llvm@22` (for `lld`), Homebrew `xvid`.
 
@@ -114,27 +114,20 @@ Full internals: [`docs/HOW_IT_WORKS.md`](docs/HOW_IT_WORKS.md).
 ## Quick start
 
 ```sh
-# 1. Place your local wowdecomp checkout next to this repo (../wowdecomp)
+# 1. Clone this repo (the wowdecomp source is vendored in ./wowdecomp)
 git clone https://github.com/tje3d/wotlk-addonlab.git
 cd wotlk-addonlab
 
-# 2. Add the AddonLab engine integration to the wowdecomp checkout (idempotent)
-python3 scripts/install-engine.py ../wowdecomp
-
-# 3. Build the patched client (macOS arm64; details in docs/BUILD.md)
+# 2. Build the patched client (macOS arm64; details in docs/BUILD.md)
 brew install llvm@22 xvid cmake
-export PATH="/opt/homebrew/opt/lld@22/bin:$PATH"
-cmake -S ../wowdecomp -B ../wowdecomp/build/mac -G "Unix Makefiles" \
-  -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-  -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
-  -DWOW_OUTPUT_OVERRIDE=HoTClient64 -DWOWDECOMP_DISABLE_SIGNATURE_CHECKS=ON
-cmake --build ../wowdecomp/build/mac --target Wow -j 12
+python3 scripts/build-client.py
+#     (the helper syncs engine/ and runs the CMake configure/build below; manual steps are in docs/BUILD.md)
 
-# 4. Point the runner at your 3.3.5a Data folder
+# 3. Point the runner at your 3.3.5a Data folder
 export WOW_DATA_DIR=/path/to/Wotlk/data
 python3 addontest.py info
 
-# 5. Run the sample test
+# 4. Run the sample test
 python3 addontest.py run --addon examples/TestAddon --script examples/test_addon.lua
 ```
 
@@ -386,7 +379,9 @@ Key points for agents:
 │   │   └── AddonLab.cpp
 │   └── wowdecomp-addonlab.patch  ← patch for 6 existing engine files
 ├── scripts/
+│   ├── build-client.py           ← one-shot sync + configure + build of the client
 │   └── install-engine.py         ← copies + applies engine/ into a wowdecomp checkout
+├── wowdecomp/                    ← vendored WoW 3.3.5a client source (commit 572c874, patch applied)
 ├── examples/
 │   ├── TestAddon/                ← tiny sample add-on
 │   ├── test_addon.lua            ← click + assert + screenshot sample test
@@ -413,7 +408,7 @@ Key points for agents:
 | `Engine/Source/Base/Status.cpp` | Forwards every `CStatus::Add` message to `NotifyStatus` |
 | `Engine/Source/Scrn/Layer.cpp`, `Scrn.h` | Adds `ScrnScreenshotTo(path, callback)` so screenshots get lab-chosen names |
 
-Apply it with `python3 scripts/install-engine.py path/to/wowdecomp` (already applied is a no-op).
+Apply it with `python3 scripts/install-engine.py` — it defaults to the vendored `./wowdecomp` tree, where it is already applied (already applied is a no-op).
 
 ---
 

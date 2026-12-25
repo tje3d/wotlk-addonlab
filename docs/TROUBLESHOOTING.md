@@ -21,7 +21,7 @@
 - Use `/usr/bin/clang` and `/usr/bin/clang++` (Apple clang). Homebrew clang fails with libc++ header mismatches (`<cstddef> tried including <stddef.h> but didn't find libc++'s <stddef.h> header`).
 - Make sure `PATH="/opt/homebrew/opt/lld@22/bin:$PATH"` is set for both the `cmake` configure and build commands.
 - `xvid` must be installed (`brew install xvid`) — the client links `libxvidcore.4.dylib`.
-- Patch fails to apply: the checkout is not at the expected revision. `engine/wowdecomp-addonlab.patch` was made against `572c874`; run `git apply --3way ../wotlk-addonlab/engine/wowdecomp-addonlab.patch` (or apply by hand — it touches only 6 files, see `docs/HOW_IT_WORKS.md`).
+- Patch fails to apply: the checkout is not at the expected revision. `engine/wowdecomp-addonlab.patch` was made against `572c874` (the vendored `wowdecomp/` tree, already patched); apply changes by hand if you swapped in a different revision — it touches only 6 files, see `docs/HOW_IT_WORKS.md`.
 
 ## Run problems
 
@@ -70,9 +70,11 @@ A crash usually means the add-on / script touched engine data that does not exis
 ## Engine development
 
 ### I changed `AddonLab.cpp` but the change isn't active
-- You rebuilt only? Make sure the copy in your `wowdecomp` checkout is up to date: `python3 scripts/install-engine.py ../wowdecomp`, then rebuild:
+- You rebuilt only? Make sure the copy in the vendored `wowdecomp/` tree is up to date, then rebuild:
   ```sh
-  PATH="/opt/homebrew/opt/lld@22/bin:$PATH" cmake --build ../wowdecomp/build/mac --target Wow -j 12
+  python3 scripts/install-engine.py
+  python3 scripts/build-client.py
+  # or: PATH="/opt/homebrew/opt/lld@22/bin:$PATH" cmake --build wowdecomp/build/mac --target Wow -j 12
   ```
 - After rebuilding, `addontest.py` copies the fresh bundle into the workspace on each run.
 - If your new `lab_*` function is not visible in Lua: it must be registered in `RegisterLuaFunctions()` (called before `RunBoot()`).

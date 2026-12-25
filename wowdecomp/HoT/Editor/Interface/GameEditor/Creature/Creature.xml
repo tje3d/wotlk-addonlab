@@ -1,0 +1,10 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\..\FrameXML\UI.xsd">
+	<Script file="ObjectCommon.lua"/>
+	<Script file="CreatureAddon.lua"/>
+	<Script file="CreatureEquipment.lua"/>
+	<Script file="CreatureVendor.lua"/>
+	<Script file="CreatureInspector.lua"/>
+	<Script file="CreatureWaypoints.lua"/>
+	<Script file="CreatureWorkspace.lua"/>
+</Ui>

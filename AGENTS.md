@@ -29,7 +29,9 @@ python3 addontest.py run \
 | `addontest.py` | Python 3.10+ runner (stdlib only). Prepares workspace, launches client, prints summary. |
 | `engine/HoT/AddonLab/AddonLab.{h,cpp}` | Engine-side harness: `-addonlab` boot, fake player/map, Lua `lab_*` API, timers, click queue, screenshot queue, report writer. |
 | `engine/wowdecomp-addonlab.patch` | Patch for `Client.cpp`, `GameUI.cpp`, `FrameScript.cpp`, `Status.cpp`, `Scrn.h`, `Layer.cpp`. |
-| `scripts/install-engine.py` | Copies `engine/HoT/AddonLab/` into a wowdecomp checkout and applies the patch (idempotent). |
+| `wowdecomp/` | Vendored decompiled WoW 3.3.5a client source (commit `572c874`) with the AddonLab patch already applied; build output `wowdecomp/bin/Mac-/HoTClient64.app`. |
+| `scripts/install-engine.py` | Copies `engine/HoT/AddonLab/` into the vendored `wowdecomp/` tree and applies the patch (idempotent). |
+| `scripts/build-client.py` | One-shot engine sync + CMake configure/build of the `Wow` target (add `--fresh` to reconfigure). |
 | `examples/TestAddon/` + `examples/test_addon.lua` | Minimal add-on + click/assert/screenshot test. Copy as a starting point. |
 | `examples/dragonui_tour.lua` | Real-world example: 29-screenshot tour of DragonUI 3.0 (needs `--level 80`). |
 | `examples/elvui_tour.lua` | Real-world example: 6-screenshot tour of ElvUI 6.09 + ElvUI_OptionsUI (needs `--level 80`). |
@@ -83,9 +85,11 @@ Built-in shims (installed **before** FrameXML/add-on files load so locals cached
 Only needed after editing C++ (`engine/HoT/AddonLab/*` or other wowdecomp sources).
 
 ```sh
-python3 scripts/install-engine.py ../wowdecomp      # sync engine files + patch (no-op if applied)
-export PATH="/opt/homebrew/opt/lld@22/bin:$PATH"
-cmake --build ../wowdecomp/build/mac --target Wow -j 12
+python3 scripts/install-engine.py      # sync engine files + patch into ./wowdecomp (no-op if applied)
+python3 scripts/build-client.py        # configure (if needed) + build Wow
+# or manually:
+# export PATH="/opt/homebrew/opt/lld@22/bin:$PATH"
+# cmake --build wowdecomp/build/mac --target Wow -j 12
 ```
 
 First-time configure (macOS arm64) and all build details: `docs/BUILD.md`. After rebuilding, the binary is at `wowdecomp/bin/Mac-/HoTClient64.app` (auto-detected by `addontest.py`).

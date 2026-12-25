@@ -1,0 +1,11 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\..\FrameXML\UI.xsd">
+	<Script file="ItemFields.lua"/>
+	<Script file="ItemCore.lua"/>
+	<Script file="ItemRows.lua"/>
+	<Script file="ItemEditor.lua"/>
+	<Script file="ItemBrowser.lua"/>
+	<Script file="ItemLegendaryPreview.lua"/>
+	<Script file="ItemGenerator.lua"/>
+	<Script file="ItemWorkspace.lua"/>
+</Ui>

@@ -51,8 +51,7 @@ def find_wowdecomp(explicit: str | None) -> Path:
 
     sys.exit(
         "install-engine: wowdecomp checkout not found.\n"
-        "  Place a wowdecomp checkout at ../wowdecomp (or pass its path / set WOWDECOMP_DIR).\n"
-        "  Or pass the path explicitly / set WOWDECOMP_DIR."
+        "  The vendored source should be at ./wowdecomp (or pass its path explicitly / set WOWDECOMP_DIR)."
     )
 
 
@@ -84,12 +83,21 @@ def main() -> int:
         patch_applied = run(["git", "apply", "--reverse", "--check", str(PATCH)], wow).returncode == 0
         patch_can_apply = run(["git", "apply", "--check", str(PATCH)], wow).returncode == 0
     else:
-        # Without git metadata we can only test with `patch`.
-        patch_can_apply = run(["patch", "-p1", "--dry-run", "-i", str(PATCH)], wow).returncode == 0
+        # Without git metadata (the vendored source has no .git) use `patch`.
+        # -N (--forward) keeps an already-applied patch from being reverse-applied.
+        patch_applied = run(
+            ["patch", "-p1", "-R", "--dry-run", "-N", "-i", str(PATCH)], wow
+        ).returncode == 0
+        patch_can_apply = run(
+            ["patch", "-p1", "--dry-run", "-N", "-i", str(PATCH)], wow
+        ).returncode == 0
 
     if args.dry_run:
         for src, dst in copies:
-            state = "overwrite" if dst.exists() else "create"
+            if dst.exists() and dst.read_bytes() == src.read_bytes() and not args.force:
+                state = "unchanged"
+            else:
+                state = "overwrite" if dst.exists() else "create"
             print(f"  [dry-run] {state} {dst.relative_to(wow)}")
         if patch_applied:
             print("  [dry-run] engine patch already applied")
@@ -129,7 +137,7 @@ def main() -> int:
         if not patch_can_apply:
             print("install-engine: ERROR: patch does not apply cleanly (no .git folder, cannot use git apply).", file=sys.stderr)
             return 1
-        result = run(["patch", "-p1", "-i", str(PATCH)], wow)
+        result = run(["patch", "-p1", "-N", "-i", str(PATCH)], wow)
         if result.returncode != 0:
             print(result.stdout + result.stderr, file=sys.stderr)
             return 1

@@ -19,25 +19,26 @@ AddonLab lives inside the `wowdecomp` client as a small C++ integration (`-addon
 
 ## 1. Get the sources
 
-Place your `wowdecomp` checkout next to this repo (any location works; `addontest.py` also accepts `--client` / `--data` / env vars):
+The decompiled `wowdecomp` client source is **vendored inside this repository** at [`wowdecomp/`](../wowdecomp) (from <https://github.com/Terrorblade/wowdecomp> at commit `572c874`, including the required `ThirdParty/SDL` and `ThirdParty/sse2neon` sources — see [`wowdecomp/VENDORED.md`](../wowdecomp/VENDORED.md)). The AddonLab engine integration is already applied to this tree, so a clone of this repo is all you need:
 
 ```sh
-# ../wowdecomp is your checkout of the decompiled WoW 3.3.5a client source
 git clone https://github.com/tje3d/wotlk-addonlab.git
 cd wotlk-addonlab
 ```
 
-The patch in this repo was generated against `wowdecomp` commit `572c874` (December 2026). A newer checkout may need `git apply --3way` or a small manual merge of the 6 touched files (all changes are listed in `engine/wowdecomp-addonlab.patch`).
+The only thing not included is the World of Warcraft 3.3.5a `Data/` folder (see Prerequisites).
 
-## 2. Install the AddonLab engine integration
+## 2. Install/update the AddonLab engine integration
+
+Already applied to the vendored `wowdecomp/` tree. Rerun this only after changing `engine/HoT/AddonLab/` or the patch:
 
 ```sh
-python3 scripts/install-engine.py ../wowdecomp
+python3 scripts/install-engine.py
 ```
 
-This does two things:
+It defaults to the vendored `./wowdecomp` checkout (a path can be passed explicitly: `python3 scripts/install-engine.py /path/to/wowdecomp`). This does two things:
 
-1. Copies `engine/HoT/AddonLab/{AddonLab.h,AddonLab.cpp}` to `../wowdecomp/HoT/AddonLab/`.
+1. Copies `engine/HoT/AddonLab/{AddonLab.h,AddonLab.cpp}` to `wowdecomp/HoT/AddonLab/`.
 2. Applies `engine/wowdecomp-addonlab.patch` to:
    - `WoW/Source/Client.cpp`
    - `WoW/Source/Ui/GameUI.cpp`
@@ -46,21 +47,30 @@ This does two things:
    - `Engine/Source/Scrn/Scrn.h`
    - `Engine/Source/Scrn/Layer.cpp`
 
-Useful flags: `--dry-run` (show what would happen), `--force` (recopy files), or pass the path explicitly: `python3 scripts/install-engine.py /path/to/wowdecomp`. The script is idempotent — rerun it whenever you pull a newer `engine/` from this repo.
+Useful flags: `--dry-run` (show what would happen), `--force` (recopy files). The script is idempotent — an already-applied patch is left untouched.
 
 ## 3. Configure and build (macOS arm64)
+
+One-shot helper (runs steps 2 + 3):
+
+```sh
+brew install cmake llvm@22 xvid
+python3 scripts/build-client.py          # add --fresh to reconfigure from scratch
+```
+
+Or run CMake manually:
 
 ```sh
 export PATH="/opt/homebrew/opt/lld@22/bin:$PATH"
 
-cmake -S ../wowdecomp -B ../wowdecomp/build/mac -G "Unix Makefiles" \
+cmake -S wowdecomp -B wowdecomp/build/mac -G "Unix Makefiles" \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DCMAKE_C_COMPILER=/usr/bin/clang \
   -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
   -DWOW_OUTPUT_OVERRIDE=HoTClient64 \
   -DWOWDECOMP_DISABLE_SIGNATURE_CHECKS=ON
 
-cmake --build ../wowdecomp/build/mac --target Wow -j 12
+cmake --build wowdecomp/build/mac --target Wow -j 12
 ```
 
 Notes:
@@ -74,7 +84,7 @@ Notes:
 Result:
 
 ```
-../wowdecomp/bin/Mac-/HoTClient64.app/Contents/MacOS/HoTClient64
+wowdecomp/bin/Mac-/HoTClient64.app/Contents/MacOS/HoTClient64
 ```
 
 ## 4. Verify
@@ -96,12 +106,14 @@ python3 addontest.py run --client /path/to/HoTClient64.app --data /path/to/Data 
 
 ## Rebuilding after engine changes
 
-If you edit C++ (in `engine/HoT/AddonLab/` or your `wowdecomp` tree):
+If you edit C++ (in `engine/HoT/AddonLab/` or the vendored `wowdecomp/` tree):
 
 ```sh
-python3 scripts/install-engine.py ../wowdecomp
-export PATH="/opt/homebrew/opt/lld@22/bin:$PATH"
-cmake --build ../wowdecomp/build/mac --target Wow -j 12
+python3 scripts/install-engine.py
+python3 scripts/build-client.py
+# or manually:
+# export PATH="/opt/homebrew/opt/lld@22/bin:$PATH"
+# cmake --build wowdecomp/build/mac --target Wow -j 12
 ```
 
 Incremental builds take a few seconds. Add-on code and test scripts never need a rebuild.
@@ -125,4 +137,4 @@ Run `python3 addontest.py run ...` from this repository or anywhere; the runner 
 
 ## Other platforms
 
-- **Linux / Windows**: `wowdecomp` builds natively there (see the upstream README), and the AddonLab engine files include `_WIN32` compatibility for `mkdir`/`strcasecmp`. `addontest.py` already looks for `bin/Linux/HoTClient64`, `bin/Win/Wow64.exe`, etc., and copies a plain executable into the workspace, but these setups have not been tested by the maintainer — expect to adjust build flags and possibly binary-copy behaviour (shared libraries, `Data` lookup).
+- **Linux / Windows**: the vendored `wowdecomp` source builds natively there too (see `wowdecomp/README.md`), and the AddonLab engine files include `_WIN32` compatibility for `mkdir`/`strcasecmp`. Note that `ThirdParty/curl` (Windows-only) and `ThirdParty/macos-sdk` (only for Windows cross-compilation) are not vendored; the native macOS/Linux builds use the system SDK and libcurl. `addontest.py` already looks for `bin/Linux/HoTClient64`, `bin/Win/Wow64.exe`, etc., and copies a plain executable into the workspace, but these setups have not been tested by the maintainer — expect to adjust build flags and possibly binary-copy behaviour (shared libraries, `Data` lookup).
