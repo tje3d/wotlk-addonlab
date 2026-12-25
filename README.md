@@ -47,6 +47,16 @@ The bundled sample add-on test (`examples/TestAddon`) clicks a button through th
 
 ![TestAddon click test](docs/screenshots/test-addon-click.png)
 
+### ElvUI
+
+**ElvUI 6.09 + ElvUI_OptionsUI 1.06** loaded and toured at level 80 with 0 Lua errors: 6 screenshots — install window, main layout, options (General + UnitFrames), anchor/move mode and the skinned character panel. Script: [`examples/elvui_tour.lua`](examples/elvui_tour.lua).
+
+| | |
+|---|---|
+| ![ElvUI install window](docs/screenshots/elvui-install.png) | ![ElvUI main UI](docs/screenshots/elvui-main.png) |
+| ![ElvUI options: General](docs/screenshots/elvui-options-general.png) | ![ElvUI options: UnitFrames](docs/screenshots/elvui-options-unitframes.png) |
+| ![ElvUI anchor / move mode](docs/screenshots/elvui-movers.png) | ![ElvUI character panel](docs/screenshots/elvui-character.png) |
+
 ---
 
 ## Features at a glance
@@ -60,7 +70,7 @@ The bundled sample add-on test (`examples/TestAddon`) clicks a button through th
 | **Screenshots** | Real GPU framebuffer → `Screenshots/lab_<name>.png`, listed in the report |
 | **Report** | `report.json` (schema in [`docs/report.schema.json`](docs/report.schema.json)) + human-readable summary + exit code |
 | **No rebuild per test** | Change add-ons or test scripts freely; only engine (`C++`) changes need a rebuild |
-| **Built-in shims** | `UnitGUID("player")`, `IsLoggedIn()`, language APIs and more so real add-ons work offline |
+| **Built-in shims** | `UnitGUID("player")`, `IsLoggedIn()`, language APIs and more — installed before add-ons load so cached locals pick them up |
 
 ---
 
@@ -74,9 +84,9 @@ addontest.py
   ▼
 HoTClient64 -addonlab -labscript=... -labout=... -labtimeout=...
   │  Client.cpp sees -addonlab and skips Glue -> AddonLab::Start()
-  │    fake character / map / CVars -> InitializeAddOns() -> InitializeGame()
-  │      (FrameXML + Blizzard UI + your add-ons are loaded)
-  │    prelude shims -> PLAYER_LOGIN + PLAYER_ENTERING_WORLD -> test.lua
+  │    fake character / map / CVars -> InitializeAddOns() -> InitializeFrameXML()
+  │      early Lua shims -> FrameXML + Blizzard UI + your add-ons load
+  │    quiet error handler + optional --prelude -> PLAYER_LOGIN + PLAYER_ENTERING_WORLD -> test.lua
   ▼
 Every frame (EVENT_ID_IDLE hook):
   │  1. lab_after(frames, fn) timers fire
@@ -296,7 +306,9 @@ Complete reference, built-in shims and patterns: [`docs/LUA_API.md`](docs/LUA_AP
 
 ---
 
-## Real-add-on example: DragonUI
+## Real-add-on examples
+
+### DragonUI
 
 ```sh
 python3 addontest.py run \
@@ -308,6 +320,20 @@ python3 addontest.py run \
 - Opens all 17 DragonUI options tabs and takes 12 in-game screenshots: main UI, Editor Mode, character panel, spellbook, talents, world map, collections, bags, quest log, game menu, add-on manager and tooltip.
 - `--level 80` matters: DragonUI's retail-style talent window only opens at level ≥ 10 (at level 1 it shows the red "This feature becomes available at level 10." notification).
 - Result: **PASS**, 0 Lua errors, 29 unique screenshots. The screenshots in this README come from this exact run.
+
+### ElvUI
+
+```sh
+python3 addontest.py run \
+  --addon /path/to/Interface/AddOns/ElvUI \
+  --addon /path/to/Interface/AddOns/ElvUI_OptionsUI \
+  --level 80 --script examples/elvui_tour.lua --timeout 90 --results lab/elvui
+```
+
+- Fresh profile: ElvUI opens its installation window on login (`elvui_install`). The tour dismisses it by setting `E.private.install_complete = E.version` and hiding `ElvUIInstallFrame` — it does **not** click "Skip Process", because that calls `ReloadUI()`.
+- Opens the AceConfig options (`E:ToggleOptionsUI()`, which loads `ElvUI_OptionsUI` on demand), switches to the UnitFrames page (`SelectGroup("ElvUI", "unitframe")`), toggles anchor/move mode (`E:ToggleMoveMode()`), and opens the ElvUI-skinned character panel (`ToggleCharacter("PaperDollFrame")`).
+- Result: **PASS**, 0 Lua errors, 6 screenshots: install, main UI, options (General + UnitFrames), anchors, character panel.
+- No world/player object is simulated, so oUF-based unit frames stay hidden offline (`UnitExists("player")` is false); the main-UI shot shows ElvUI's action bars, chat, minimap and data panels. `--level 80` makes the character panel show a max-level character.
 
 ---
 
@@ -340,6 +366,7 @@ Key points for agents:
 - **Default character** is a Human Warrior named `Tester`; change name with `--character`, level with `--level`.
 - **3.3.5a API differences**: there is no `ToggleWorldMap`/`ToggleQuestLog` — use `ShowUIPanel(WorldMapFrame)` / `ShowUIPanel(QuestLogFrame)`. `OpenAllBags()` does nothing because `GetContainerNumSlots(0)` returns 0 offline; `examples/dragonui_tour.lua` shims it to 16 slots for the screenshot.
 - **DragonUI specifics**: its spellbook is `DragonUI_SpellbookFrame` (close with `DragonUI.SpellbookModule.CloseBook()`); its add-on manager window is the global `DragonUI_AddonList` (`AddonListFrame` is local to its file).
+- **ElvUI specifics**: unit frames (oUF) stay hidden offline because `UnitExists("player")` is false; don't click ElvUI's "Skip Process" install button (it calls `ReloadUI()`) — dismiss the installer as `examples/elvui_tour.lua` does.
 - **Texture probes are not errors.** Add-ons probing optional textures via `SetTexture` produce `Error loading texture file ...` status events that the real client ignores silently; AddonLab counts them into one summary warning instead of failing. Missing `SavedVariables.lua` files are also warnings.
 - **Need a logged-in macOS GUI session** (WindowServer + Metal). There is no headless rendering mode.
 - One client runs per workspace; don't run two tests against the same `--workspace` at the same time.
@@ -357,13 +384,14 @@ Key points for agents:
 │   ├── HoT/AddonLab/             ← engine-side test harness (new C++ sources)
 │   │   ├── AddonLab.h
 │   │   └── AddonLab.cpp
-│   └── wowdecomp-addonlab.patch  ← patch for 5 existing engine files
+│   └── wowdecomp-addonlab.patch  ← patch for 6 existing engine files
 ├── scripts/
 │   └── install-engine.py         ← copies + applies engine/ into a wowdecomp checkout
 ├── examples/
 │   ├── TestAddon/                ← tiny sample add-on
 │   ├── test_addon.lua            ← click + assert + screenshot sample test
-│   └── dragonui_tour.lua         ← 29-screenshot tour of DragonUI 3.0
+│   ├── dragonui_tour.lua         ← 29-screenshot tour of DragonUI 3.0
+│   └── elvui_tour.lua            ← 6-screenshot tour of ElvUI 6.09
 ├── docs/
 │   ├── BUILD.md                  ← building the patched client
 │   ├── HOW_IT_WORKS.md           ← internals (boot path, hooks, screenshots, report)
@@ -380,6 +408,7 @@ Key points for agents:
 |---|---|
 | `HoT/AddonLab/AddonLab.{h,cpp}` | **New.** Command-line args, offline boot, fake state, Lua bridge (`lab_*`), timers, click queue, screenshot queue, error collection, report writer |
 | `WoW/Source/Client.cpp` | Registers lab args; when `-addonlab` is set, skips Glue and calls `HoT::AddonLab::Start()` |
+| `WoW/Source/Ui/GameUI.cpp` | Calls `HoT::AddonLab::SetupEarlyShims()` right after `HoT::OnGameScriptsLoaded`, installing Lua shims before FrameXML and add-on files load |
 | `Engine/Source/FrameScript/FrameScript.cpp` | Forwards every Lua error to `NotifyLuaError` |
 | `Engine/Source/Base/Status.cpp` | Forwards every `CStatus::Add` message to `NotifyStatus` |
 | `Engine/Source/Scrn/Layer.cpp`, `Scrn.h` | Adds `ScrnScreenshotTo(path, callback)` so screenshots get lab-chosen names |

@@ -6,8 +6,9 @@ Usage:
 
 What it does:
   1. Copies engine/HoT/AddonLab/{AddonLab.h,AddonLab.cpp} into <wowdecomp>/HoT/AddonLab/.
-  2. Applies engine/wowdecomp-addonlab.patch to the 5 engine files it touches:
+  2. Applies engine/wowdecomp-addonlab.patch to the 6 engine files it touches:
        - WoW/Source/Client.cpp
+       - WoW/Source/Ui/GameUI.cpp
        - Engine/Source/FrameScript/FrameScript.cpp
        - Engine/Source/Base/Status.cpp
        - Engine/Source/Scrn/Scrn.h
@@ -114,7 +115,7 @@ def main() -> int:
             print(
                 "install-engine: ERROR: engine/wowdecomp-addonlab.patch does not apply cleanly.\n"
                 "  Your wowdecomp checkout is probably a different revision than the one this\n"
-                "  patch was made against (commit 572c874). Resolve the 5 files manually or\n"
+                "  patch was made against (commit 572c874). Resolve the 6 files manually or\n"
                 "  rebase the patch with `git apply --3way`.",
                 file=sys.stderr,
             )

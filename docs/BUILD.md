@@ -27,7 +27,7 @@ git clone https://github.com/tje3d/wotlk-addonlab.git
 cd wotlk-addonlab
 ```
 
-The patch in this repo was generated against `wowdecomp` commit `572c874` (December 2026). A newer checkout may need `git apply --3way` or a small manual merge of the 5 touched files (all changes are listed in `engine/wowdecomp-addonlab.patch`).
+The patch in this repo was generated against `wowdecomp` commit `572c874` (December 2026). A newer checkout may need `git apply --3way` or a small manual merge of the 6 touched files (all changes are listed in `engine/wowdecomp-addonlab.patch`).
 
 ## 2. Install the AddonLab engine integration
 
@@ -40,6 +40,7 @@ This does two things:
 1. Copies `engine/HoT/AddonLab/{AddonLab.h,AddonLab.cpp}` to `../wowdecomp/HoT/AddonLab/`.
 2. Applies `engine/wowdecomp-addonlab.patch` to:
    - `WoW/Source/Client.cpp`
+   - `WoW/Source/Ui/GameUI.cpp`
    - `Engine/Source/FrameScript/FrameScript.cpp`
    - `Engine/Source/Base/Status.cpp`
    - `Engine/Source/Scrn/Scrn.h`

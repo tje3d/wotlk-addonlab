@@ -5,7 +5,7 @@ Test scripts and add-ons run inside the real World of Warcraft 3.3.5a Lua 5.1 st
 ## Lifecycle
 
 1. **Boot** (`AddonLab::Start` → `RunBoot`): the engine skips Glue, creates the synthetic character/map/CVars, loads FrameXML, Blizzard UI and the add-ons in `Interface/AddOns/`.
-2. **Shims**: quiet `seterrorhandler`, prelude shims (see below) and any `--prelude` file execute.
+2. **Early shims**: as soon as the game Lua state exists (inside `InitializeFrameXML`, before FrameXML and add-on files load) the built-in shims execute, so add-ons that cache local aliases (`local UnitGUID = UnitGUID`) at load time see the shimmed versions. After `InitializeGame` the quiet `seterrorhandler` is installed and any `--prelude` file runs.
 3. **Login events**: `PLAYER_LOGIN` and `PLAYER_ENTERING_WORLD` are dispatched with real `FrameScript_SignalEvent`.
 4. **Test script**: your `--script` (or the built-in smoke script) is executed in the same Lua state.
 5. **Frame loop**: on every idle tick the lab runs due `lab_after` timers, processes one queued click/screenshot action, waits for async screenshot writes, and detects completion.
@@ -108,7 +108,7 @@ Marks the run finished: remaining timers are cancelled, queued actions and pendi
 
 ## Built-in shims (prelude)
 
-The lab boots without a world/player object, so a few stock functions are wrapped to keep FrameXML and typical add-ons working:
+The lab boots without a world/player object, so a few stock functions are wrapped to keep FrameXML and typical add-ons working. They are installed before FrameXML and add-on files load (via `SetupEarlyShims()`), and again in time for `PLAYER_LOGIN`:
 
 | Function | Behaviour in AddonLab |
 |---|---|
@@ -156,8 +156,13 @@ When a window opens with an intro animation, give it a few frames (e.g. 6–10) 
 ### Click something inside a panel
 
 ```lua
--- option panels with custom APIs: drive the API, then screenshot
+-- DragonUI options tabs
 DragonUI.OptionsPanel:SelectTab("unitframes")
+
+-- ElvUI options (loads ElvUI_OptionsUI on demand), then switch page
+local E = unpack(ElvUI)
+E:ToggleOptionsUI()
+E.Libs.AceConfigDialog:SelectGroup("ElvUI", "unitframe")
 ```
 
 ```lua

@@ -21,7 +21,7 @@
 - Use `/usr/bin/clang` and `/usr/bin/clang++` (Apple clang). Homebrew clang fails with libc++ header mismatches (`<cstddef> tried including <stddef.h> but didn't find libc++'s <stddef.h> header`).
 - Make sure `PATH="/opt/homebrew/opt/lld@22/bin:$PATH"` is set for both the `cmake` configure and build commands.
 - `xvid` must be installed (`brew install xvid`) — the client links `libxvidcore.4.dylib`.
-- Patch fails to apply: the checkout is not at the expected revision. `engine/wowdecomp-addonlab.patch` was made against `572c874`; run `git apply --3way ../wotlk-addonlab/engine/wowdecomp-addonlab.patch` (or apply by hand — it touches only 5 files, see `docs/HOW_IT_WORKS.md`).
+- Patch fails to apply: the checkout is not at the expected revision. `engine/wowdecomp-addonlab.patch` was made against `572c874`; run `git apply --3way ../wotlk-addonlab/engine/wowdecomp-addonlab.patch` (or apply by hand — it touches only 6 files, see `docs/HOW_IT_WORKS.md`).
 
 ## Run problems
 
@@ -52,6 +52,7 @@ A crash usually means the add-on / script touched engine data that does not exis
   - add-on expects a world/player API value that is `nil` offline (map/zone, items, money, talents...). Provide a shim via `--prelude` or guard it in the add-on.
   - add-on calls an API that doesn't exist in 3.3.5a (e.g. `C_Map`, retail APIs).
   - add-on requires a global that another add-on normally loads first — pass all required `--addon` folders.
+  - ElvUI on a fresh profile shows the `ElvUIInstallFrame` installer: dismiss it with `E.private.install_complete = E.version` + `ElvUIInstallFrame:Hide()`; clicking "Skip Process" calls `ReloadUI()`. Its oUF unit frames stay hidden offline because `UnitExists("player")` is false — that is expected.
 
 ### `GetNumAddOns()` / add-on list looks odd
 - `addontest.py` symlinks each `--addon` folder into `Interface/AddOns/`. The scan count includes every folder present there (add-ons may be loaded, disabled by dependency, or load-on-demand). Check `report.json.addons[]` for `loaded` / `loadOnDemand`.

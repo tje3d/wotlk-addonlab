@@ -28,16 +28,17 @@ python3 addontest.py run \
 |---|---|
 | `addontest.py` | Python 3.10+ runner (stdlib only). Prepares workspace, launches client, prints summary. |
 | `engine/HoT/AddonLab/AddonLab.{h,cpp}` | Engine-side harness: `-addonlab` boot, fake player/map, Lua `lab_*` API, timers, click queue, screenshot queue, report writer. |
-| `engine/wowdecomp-addonlab.patch` | Patch for `Client.cpp`, `FrameScript.cpp`, `Status.cpp`, `Scrn.h`, `Layer.cpp`. |
+| `engine/wowdecomp-addonlab.patch` | Patch for `Client.cpp`, `GameUI.cpp`, `FrameScript.cpp`, `Status.cpp`, `Scrn.h`, `Layer.cpp`. |
 | `scripts/install-engine.py` | Copies `engine/HoT/AddonLab/` into a wowdecomp checkout and applies the patch (idempotent). |
 | `examples/TestAddon/` + `examples/test_addon.lua` | Minimal add-on + click/assert/screenshot test. Copy as a starting point. |
 | `examples/dragonui_tour.lua` | Real-world example: 29-screenshot tour of DragonUI 3.0 (needs `--level 80`). |
+| `examples/elvui_tour.lua` | Real-world example: 6-screenshot tour of ElvUI 6.09 + ElvUI_OptionsUI (needs `--level 80`). |
 | `docs/` | `LUA_API.md` (full API, shims, patterns), `HOW_IT_WORKS.md` (internals), `BUILD.md`, `TROUBLESHOOTING.md`, `report.schema.json`. |
 
 ## Agent workflow (add-on development / debugging)
 
 1. **Verify environment**: `python3 addontest.py info`. Missing client → see `docs/BUILD.md`; missing data → pass `--data /path/to/Wotlk/data` or set `WOW_DATA_DIR`.
-2. **Write a driver script** (`.lua`) or start from `examples/test_addon.lua` / `examples/dragonui_tour.lua`.
+2. **Write a driver script** (`.lua`) or start from `examples/test_addon.lua` / `examples/dragonui_tour.lua` / `examples/elvui_tour.lua`.
    - Add-on `PLAYER_LOGIN` and `PLAYER_ENTERING_WORLD` already fired before your script runs.
    - Add-ons that register earlier events can be triggered with `lab_event("EVENT_NAME", "arg")`.
 3. **Run** with `--addon`, `--script`, `--results lab/results`.
@@ -68,13 +69,14 @@ python3 addontest.py run \
   - no `ToggleWorldMap` / `ToggleQuestLog` → `ShowUIPanel(WorldMapFrame)` / `ShowUIPanel(QuestLogFrame)` (close with `HideUIPanel(...)`).
   - `OpenAllBags()` needs `GetContainerNumSlots(0) > 0`; offline it returns 0. Shim it (see `examples/dragonui_tour.lua`) or call `ContainerFrame_GenerateFrame(ContainerFrame_GetOpenFrame(), 16, 0)`.
   - DragonUI: spellbook frame is `DragonUI_SpellbookFrame` (`DragonUI.SpellbookModule.CloseBook()`), add-on manager window is `_G["DragonUI_AddonList"]` (`AddonListFrame` is file-local there), options panel via `DragonUI:ToggleOptionsUI()` + `DragonUI.OptionsPanel:SelectTab(key)`.
+  - ElvUI: fresh profile opens `ElvUIInstallFrame`; dismiss it with `E.private.install_complete = E.version` + `ElvUIInstallFrame:Hide()` (don't click "Skip Process" — it calls `ReloadUI()`). Options via `E:ToggleOptionsUI()` (loads `ElvUI_OptionsUI`), pages via `E.Libs.AceConfigDialog:SelectGroup("ElvUI", "unitframe")`, anchors via `E:ToggleMoveMode()`. oUF unit frames stay hidden offline (`UnitExists` is false).
 - **No world exists**: combat, items, quests, gold, auras, nameplates, network are not available. Texture probes (`Error loading texture file ...`) are counted into one warning, not errors; missing `SavedVariables.lua` is a warning.
 
 ## Lua API (quick reference — full docs in `docs/LUA_API.md`)
 
 `lab_log(...)`, `lab_error(msg)`, `lab_assert(cond, msg)`, `lab_after(frames, fn)`, `lab_click(target [, button])`, `lab_click_at(x, y [, button])`, `lab_click_pixel(px, py [, button])`, `lab_screenshot(name)`, `lab_window_size()`, `lab_event(name [, arg])`, `lab_exit()`.
 
-Built-in shims (no action needed): `UnitGUID("player")`, `IsLoggedIn()`, `GetNumLanguages`, `GetLanguageByIndex`, `GetRestState`, quiet `seterrorhandler` (so ScriptErrorsFrame never pops), `print` → logs. Extra Lua setup can be injected with `--prelude file.lua`.
+Built-in shims (installed **before** FrameXML/add-on files load so locals cached by add-ons pick them up): `UnitGUID("player")`, `IsLoggedIn()`, `GetNumLanguages`, `GetLanguageByIndex`, `GetRestState`, `print` → logs; a quiet `seterrorhandler` (so ScriptErrorsFrame never pops) is set right after boot. Extra Lua setup can be injected with `--prelude file.lua`.
 
 ## Rebuilding the engine
 
@@ -95,12 +97,12 @@ First-time configure (macOS arm64) and all build details: `docs/BUILD.md`. After
 | New CLI flag | `enum ArgId`, `s_args[]`, parse in `Start()` |
 | New Lua `lab_*` function | implement `Script_LabX`, register in `RegisterLuaFunctions()` **before** `RunBoot()` (Lua::LoadGame copies the list) |
 | Pure-Lua helper on top of primitives | `s_preludeLua` (e.g. `lab_click`, `lab_click_at`) |
-| Fake player / map / CVars / shims | `PrepareFakeState()`, `RunBoot()`, `s_preludeLua` |
+| Fake player / map / CVars / shims | `PrepareFakeState()`, `RunBoot()`, `s_preludeLua` (run early by `SetupEarlyShims()`) |
 | Test lifecycle / finish logic | `OnIdle()` |
 | Error filtering (status/lua) | `NotifyStatus()`, `NotifyLuaError()` |
 | Report fields | `WriteReport()` (keep `docs/report.schema.json` in sync) |
 | Screenshot naming/queue | `EnqueueScreenshot()`, `OnScrnScreenshotDone()` |
-| Engine hooks | `WoW/Source/Client.cpp`, `Engine/Source/FrameScript/FrameScript.cpp`, `Engine/Source/Base/Status.cpp`, `Engine/Source/Scrn/Layer.cpp` + `Scrn.h` |
+| Engine hooks | `WoW/Source/Client.cpp`, `WoW/Source/Ui/GameUI.cpp`, `Engine/Source/FrameScript/FrameScript.cpp`, `Engine/Source/Base/Status.cpp`, `Engine/Source/Scrn/Layer.cpp` + `Scrn.h` |
 
 ## Definition of done for an add-on test task
 

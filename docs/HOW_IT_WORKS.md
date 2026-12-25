@@ -8,7 +8,7 @@ This document describes what the engine patch does and how a test run flows end 
 |---|---|---|
 | Runner | `addontest.py` (Python) | Creates the workspace, launches the client, parses and prints the report, copies results |
 | Engine harness | `engine/HoT/AddonLab/AddonLab.{h,cpp}` | Everything inside the client: CLI flags, offline boot, Lua bridge, timers, clicks, screenshots, errors, report |
-| Engine hooks | `Client.cpp`, `FrameScript.cpp`, `Status.cpp`, `Layer.cpp`, `Scrn.h` | Small integration points (see below) |
+| Engine hooks | `Client.cpp`, `GameUI.cpp`, `FrameScript.cpp`, `Status.cpp`, `Layer.cpp`, `Scrn.h` | Small integration points (see below) |
 
 ## Boot path inside the client
 
@@ -46,7 +46,8 @@ With `-addonlab` on the command line:
      - `InitializeAddOns(account)` — scans and registers add-ons from `Interface/AddOns` (the workspace symlinks).
      - `SetAddOnInfoRequest` with an empty message so `GetNumAddOns()` / `GetAddOnInfo()` return the scanned list (normally filled by a server packet).
      - `AccountDataInitialize(false)`, `ClntObjMgrInitializeShared()`, `ClntObjMgrInitializeStd(1)`, `CGGameUI::InitializeGame()` — the real "entered world" initialization: loads FrameXML + Blizzard UI, hooks events, creates frames.
-   - calls `SetupLuaEnvironment()`: installs a quiet `seterrorhandler`, runs the prelude shims and the optional `--prelude` file;
+   - during `InitializeGame()` → `InitializeFrameXML()`, right after `HoT::OnGameScriptsLoaded()` (which registers the `lab_*` Lua functions), the `GameUI.cpp` hook calls `AddonLab::SetupEarlyShims()`, which runs the built-in Lua shims (`s_preludeLua`) **before** FrameXML and add-on files load;
+   - after `InitializeGame()` returns, calls `SetupLuaEnvironment()`: installs a quiet `seterrorhandler` and runs the optional `--prelude` file;
    - logs `boot complete in Nms` and registers `OnIdle` for `EVENT_ID_IDLE` (called by the engine every frame).
 
 4. First ticks of `OnIdle`:
@@ -99,11 +100,11 @@ Screenshots are real rendered frames produced by the client's Gx renderer (Metal
 
 ## Shims (prelude Lua)
 
-Executed after `InitializeGame` (FrameXML loaded, add-ons loaded) and before `PLAYER_LOGIN`:
+Executed by `SetupEarlyShims()` from `InitializeFrameXML` as soon as the game Lua state and the `lab_*` functions exist — **before** FrameXML and add-on Lua files load and before `PLAYER_LOGIN`. Running early matters: add-ons cache globals as locals at file load (`local UnitGUID = UnitGUID` in LibHealComm-4.0, used by ElvUI's oUF HealComm plugin), so a shim installed after add-ons load would be invisible to them and `guidToUnit[nil]` would error at login.
 
 - `GetNumLanguages`, `GetLanguageByIndex`, `GetRestState` — minimal safe fallbacks for stock UI code that queries player race/language data.
-- `UnitGUID` — returns `"0x0000000000000001"` for `"player"` when the engine has no GUID (add-ons key tables by player GUID during `PLAYER_LOGIN`, e.g. LibHealComm-4.0 used by DragonUI crashed on a nil key).
-- `IsLoggedIn` — returns `1` when the engine says otherwise (the lab already fired `PLAYER_LOGIN`; add-ons gate systems on it, e.g. DragonUI's talent module).
+- `UnitGUID` — returns `"0x0000000000000001"` for `"player"` when the engine has no GUID (add-ons key tables by player GUID; LibHealComm-4.0 crashed on a nil key in ElvUI).
+- `IsLoggedIn` — returns `1` when the engine says otherwise (the lab fires `PLAYER_LOGIN`; add-ons gate systems on it, e.g. DragonUI's talent module).
 - `print` → `lab_log`.
 - Lua helpers `lab_click`, `lab_click_at` built on the C `lab_click_pixel` primitive and coordinate conversion (`GetScreenWidth/Height` ↔ window pixels).
 
@@ -117,6 +118,7 @@ Executed after `InitializeGame` (FrameXML loaded, add-ons loaded) and before `PL
 |---|---|
 | `HoT/AddonLab/AddonLab.h` / `.cpp` | New: the whole harness (portable C++17; `_WIN32` shims for `mkdir`/`strcasecmp`). Picked up automatically by the CMake `GLOB_RECURSE` of `HoT/` sources. |
 | `WoW/Source/Client.cpp` | Include + `RegisterArgs()` in `InitializeGlobal()` + `-addonlab` branch in `InitializeClient()` |
+| `WoW/Source/Ui/GameUI.cpp` | Calls `HoT::AddonLab::SetupEarlyShims()` after `HoT::OnGameScriptsLoaded()` in `InitializeFrameXML()`, before FrameXML and add-on files load |
 | `Engine/Source/FrameScript/FrameScript.cpp` | `NotifyLuaError` call in `FrameScript_HandleError` |
 | `Engine/Source/Base/Status.cpp` | `NotifyStatus` call at the top of `CStatus::Add` |
 | `Engine/Source/Scrn/Scrn.h` | Declaration of `ScrnScreenshotTo` |

@@ -138,3 +138,23 @@ index 22b44f6..e3b9987 100644
      CmdLineProcess();
      Blizzard::Time::GetElapsedSinceStart(true);
  
+diff --git a/WoW/Source/Ui/GameUI.cpp b/WoW/Source/Ui/GameUI.cpp
+index e0559e1..7b85bda 100644
+--- a/WoW/Source/Ui/GameUI.cpp
++++ b/WoW/Source/Ui/GameUI.cpp
+@@ -6,6 +6,7 @@
+ #include "HoT/Core/Hotkeys.h"
+ #include "HoT/Features/Features.h"
+ #include "HoT/Game/Session.h"
++#include "HoT/AddonLab/AddonLab.h"
+ #include "HoT/Runtime/SharedXML.h"
+ #include "HoT/Streaming/PatchStatusUI.h"
+ #include "WoW/Source/DB/Rec/FileDataRec.h"
+@@ -1741,6 +1742,7 @@ void CGGameUI::InitializeFrameXML() {
+     const char** events = Controller::ScriptEvents(true, g_scriptEvents, NUM_SCRIPT_EVENTS, &eventCount);
+     FrameScript_CreateEvents(events, eventCount);
+     HoT::OnGameScriptsLoaded(events, eventCount);
++    HoT::AddonLab::SetupEarlyShims();
+     CGGameUI::RegisterGameCVars();
+     CGUIBindings::Initialize();
+     CGWorldFrame::RegisterFrames();

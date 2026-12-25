@@ -13,6 +13,11 @@ bool Enabled();
 // Registers the -addonlab* command line arguments; must run before the command line is parsed.
 void RegisterArgs();
 
+// Runs the built-in Lua shims as soon as the game Lua state exists (from InitializeFrameXML,
+// before FrameXML and add-on files load) so add-ons that cache globals such as UnitGUID at
+// load time pick up the shimmed versions. No-op when the lab is not running.
+void SetupEarlyShims();
+
 // Called at the end of InitializeClient() instead of the glue screens when Enabled().
 void Start();
 

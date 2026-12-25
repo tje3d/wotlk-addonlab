@@ -924,7 +924,7 @@ static void SetupLuaEnvironment() {
     // Replace the stock FrameXML error handler (which pops up the script error frame and its
     // edit boxes) with a quiet one: errors are already captured by the FrameScript.cpp hook.
     FrameScript_Execute("seterrorhandler(function(message) return message end)", "@AddonLab/errorhandler.lua", nullptr);
-    FrameScript_Execute(s_preludeLua, "@AddonLab/prelude.lua", "AddonLab");
+    // Built-in shims (s_preludeLua) already ran in SetupEarlyShims(), before FrameXML/add-on files loaded.
 
     if (!s_config.preludePath.empty()) {
         std::string source;
@@ -1200,6 +1200,14 @@ bool Enabled() {
 
 void RegisterArgs() {
     SCmdRegisterArgList(s_args, sizeof(s_args) / sizeof(s_args[0]));
+}
+
+void SetupEarlyShims() {
+    if (!s_started) {
+        return;
+    }
+
+    FrameScript_Execute(s_preludeLua, "@AddonLab/prelude.lua", "AddonLab");
 }
 
 void Start() {
